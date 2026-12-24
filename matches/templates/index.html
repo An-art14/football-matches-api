@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Футбольные матчи</title>
+    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Статистика футбольных матчей</h1>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Команда 1</th>
+                    <th>Команда 2</th>
+                    <th>Турнир</th>
+                    <th>Счет</th>
+                    <th>Зрители</th>
+                    <th>Цена билета (₽)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in matches %}
+                <tr>
+                    <td>{{ m.id }}</td>
+                    <td>{{ m.home_team }}</td>
+                    <td>{{ m.away_team }}</td>
+                    <td>{{ m.tournament }}</td>
+                    <td><strong>{{ m.home_goals }} : {{ m.away_goals }}</strong></td>
+                    <td>{{ m.attendance }}</td>
+                    <td>{{ m.ticket_price }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="footer-note">
+            Интерактивная документация и тестирование методов доступны в <a href="/">Swagger UI</a>.
+        </div>
+    </div>
+</body>
+</html>
