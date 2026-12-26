@@ -3,8 +3,7 @@ from flask_restx import Namespace, Resource, fields, reqparse
 # Создаем пространство имен (Namespace) для группировки эндпоинтов футбольных матчей
 api = Namespace('matches', description='Football matches management, sorting, and statistics')
 
-# Описываем модель данных футбольного матча для валидации и документации Swagger
-# Всего 8 полей: 3 строковых и 5 числовых (соответствует требованию задания)
+# Основная модель данных футбольного матча (8 полей: 3 строковых и 5 числовых)
 match_model = api.model('FootballMatch', {
     'id': fields.Integer(readonly=True, description='Уникальный идентификатор матча'),
     'home_team': fields.String(required=True, description='Команда хозяев', example='Спартак'),
@@ -14,6 +13,17 @@ match_model = api.model('FootballMatch', {
     'away_goals': fields.Integer(required=True, description='Голы гостей', example=1),
     'attendance': fields.Integer(required=True, description='Количество зрителей на стадионе', example=35000),
     'ticket_price': fields.Float(required=True, description='Средняя цена билета (руб.)', example=1500.0)
+})
+
+# Модель для частичного обновления (PATCH) — все поля опциональны
+match_patch_model = api.model('FootballMatchPatch', {
+    'home_team': fields.String(required=False, description='Команда хозяев', example='Спартак'),
+    'away_team': fields.String(required=False, description='Команда гостей', example='Зенит'),
+    'tournament': fields.String(required=False, description='Название турнира / лиги', example='РПЛ'),
+    'home_goals': fields.Integer(required=False, description='Голы хозяев', example=3),
+    'away_goals': fields.Integer(required=False, description='Голы гостей', example=1),
+    'attendance': fields.Integer(required=False, description='Количество зрителей на стадионе', example=40000),
+    'ticket_price': fields.Float(required=False, description='Средняя цена билета (руб.)', example=1800.0)
 })
 
 # Модель для отображения статистики по одному числовому полю (минимум, максимум, среднее)
@@ -76,11 +86,8 @@ MATCHES = [
     }
 ]
 
-# Список всех полей, по которым разрешена сортировка
-ALLOWED_SORT_FIELDS = [
-    'id', 'home_team', 'away_team', 'tournament',
-    'home_goals', 'away_goals', 'attendance', 'ticket_price'
-]
+# Автоматически получаем список всех полей из модели match_model для сортировки
+ALLOWED_SORT_FIELDS = list(match_model.keys())
 
 # Настраиваем парсер GET-параметров для реализации сортировки
 sort_parser = reqparse.RequestParser()
@@ -111,10 +118,10 @@ class MatchList(Resource):
         sort_field = args['sort_by']
         reverse_order = (args['order'] == 'desc')
 
-        # Сортируем список записей по выбранному полю
+        # Регистронезависимая сортировка для строковых полей и прямая для числовых
         sorted_matches = sorted(
             MATCHES,
-            key=lambda item: item[sort_field],
+            key=lambda item: item[sort_field].lower() if isinstance(item[sort_field], str) else item[sort_field],
             reverse=reverse_order
         )
         return sorted_matches
@@ -125,7 +132,6 @@ class MatchList(Resource):
     def post(self):
         """Добавить новую запись о футбольном матче"""
         data = api.payload
-        # Вычисляем новый уникальный идентификатор
         new_id = max([m['id'] for m in MATCHES], default=0) + 1
         new_match = {
             'id': new_id,
@@ -158,7 +164,7 @@ class MatchItem(Resource):
     @api.expect(match_model, validate=True)
     @api.marshal_with(match_model)
     def put(self, id):
-        """Обновить все поля существующей записи о матче по ID"""
+        """Полностью обновить все поля существующей записи о матче по ID"""
         for match in MATCHES:
             if match['id'] == id:
                 data = api.payload
@@ -169,6 +175,20 @@ class MatchItem(Resource):
                 match['away_goals'] = data['away_goals']
                 match['attendance'] = data['attendance']
                 match['ticket_price'] = data['ticket_price']
+                return match
+        api.abort(404, f'Матч с ID {id} не найден')
+
+    @api.doc('patch_match')
+    @api.expect(match_patch_model, validate=True)
+    @api.marshal_with(match_model)
+    def patch(self, id):
+        """Частично обновить переданные поля существующей записи о матче по ID"""
+        for match in MATCHES:
+            if match['id'] == id:
+                data = api.payload or {}
+                for field_name in match_patch_model.keys():
+                    if field_name in data and data[field_name] is not None:
+                        match[field_name] = data[field_name]
                 return match
         api.abort(404, f'Матч с ID {id} не найден')
 
@@ -190,11 +210,15 @@ class MatchStats(Resource):
     @api.doc('get_matches_stats')
     @api.marshal_with(stats_response_model)
     def get(self):
-        """Рассчитать минимум, максимум и среднее значение по всем числовым полям"""
+        """Рассчитать минимум, максимум и среднее значение по всем числовым полям (исключая id)"""
         if not MATCHES:
             api.abort(404, 'Список матчей пуст, расчет статистики невозможен')
 
-        numeric_fields = ['home_goals', 'away_goals', 'attendance', 'ticket_price']
+        # Динамически определяем числовые поля из схемы модели match_model, исключая идентификатор id
+        numeric_fields = [
+            name for name, field_obj in match_model.items()
+            if isinstance(field_obj, (fields.Integer, fields.Float)) and name != 'id'
+        ]
         stats = {'total_matches': len(MATCHES)}
 
         for field in numeric_fields:

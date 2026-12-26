@@ -10,7 +10,6 @@ web_bp = Blueprint(
     static_folder='static'
 )
 
-
 @web_bp.route('/')
 def index():
     """Отображение HTML-страницы со сводной таблицей футбольных матчей"""
